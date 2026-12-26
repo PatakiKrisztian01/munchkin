@@ -1,0 +1,967 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <title>Munchkin Szint</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Nunito:wght@400;600;700&display=swap');
+    * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none; }
+    html, body { height:100%; overflow:hidden; background:#222; font-family:'Nunito',system-ui,sans-serif; color:#fff8e7; touch-action:none; }
+    #app { width:100%; height:100%; display:flex; flex-direction:column; position:relative; overflow:hidden; padding-bottom:max(2vh, env(safe-area-inset-bottom)); transition:background .7s ease; }
+    .bg-1{background:radial-gradient(ellipse at 50% 25%,#7ea6e0,#3f5f96 70%)} .bg-2{background:radial-gradient(ellipse at 50% 25%,#86b0e6,#45689c 70%)}
+    .bg-3{background:radial-gradient(ellipse at 50% 25%,#8fb8e8,#4c70a2 70%)} .bg-4{background:radial-gradient(ellipse at 50% 25%,#a1b6ea,#5a66a8 70%)}
+    .bg-5{background:radial-gradient(ellipse at 50% 25%,#b6a8e8,#6a55a2 70%)} .bg-6{background:radial-gradient(ellipse at 50% 25%,#d3a4e0,#7e5a9c 70%)}
+    .bg-7{background:radial-gradient(ellipse at 50% 25%,#e8a8c2,#9c5a7a 70%)} .bg-8{background:radial-gradient(ellipse at 50% 25%,#f0b193,#a86c4a 70%)}
+    .bg-9{background:radial-gradient(ellipse at 50% 25%,#f5c676,#b8853a 70%)} .bg-10{background:radial-gradient(ellipse at 50% 25%,#ffe27a,#d4a020 45%,#6b4b00)}
+    #scene, #flame, #fw { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+
+    /* faj- és kasztnevek */
+    #race-zone, #class-zone { display:flex; justify-content:center; gap:14px; min-height:84px; position:relative; z-index:20; padding:8px 8px 0; }
+    #class-zone { padding:0 8px 6px; margin-bottom:1vh; }
+    .slot { display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:3px; }
+    .medal { width:46px; height:46px; border:0; background:none; filter:drop-shadow(0 3px 5px rgba(0,0,0,.55)); }
+    .medal svg, #level-num svg { width:100%; height:100%; display:block; }
+    .medal.empty { visibility:hidden; }
+    .wrap { position:relative; display:inline-block; }
+    .name { display:inline-block; font:900 1.35rem 'Cinzel',serif; letter-spacing:1px; white-space:nowrap; color:#ffe566; paint-order:stroke fill; -webkit-text-stroke:5px #241202;
+      text-shadow:0 1px 0 #a86a10,0 2px 0 #8a520a,0 3px 0 #6b3d06,0 4px 0 #3d2203,0 6px 10px rgba(0,0,0,.95);
+      background:linear-gradient(rgba(20,10,4,.82),rgba(8,4,2,.9)); border:2px solid #e8c547; border-radius:10px; padding:2px 12px 6px; box-shadow:0 4px 10px rgba(0,0,0,.7); }
+    .two .name { font-size:1rem; padding:2px 7px 5px; }
+    .add { position:absolute; left:calc(100% + 8px); top:50%; transform:translateY(-50%); width:30px; height:30px; border-radius:50%; border:1.5px solid #e8c547; background:rgba(30,18,6,.75); color:#ffe9a8; font-size:1.1rem; }
+
+    /* törlés mód és kuka */
+    .slot.draggable { position:relative; z-index:160; cursor:grab; animation:wiggle .5s ease-in-out infinite; }
+    .slot.draggable.lifted { animation:none; filter:drop-shadow(0 12px 14px rgba(0,0,0,.7)); }
+    @keyframes wiggle { 25%{rotate:-3deg} 75%{rotate:3deg} }
+    #trash { position:absolute; left:50%; top:50%; width:88px; height:88px; margin:-44px; border-radius:50%; display:flex; align-items:center; justify-content:center; z-index:150;
+      background:radial-gradient(circle,rgba(255,80,80,.5),rgba(60,0,0,.85) 70%); border:2px solid #ff5050; box-shadow:0 0 30px rgba(255,80,80,.6); color:#ffe9a8; opacity:0; scale:.6; pointer-events:none; transition:.2s; }
+    #trash.show { opacity:1; scale:1; } #trash.hot { scale:1.35; }
+    #trash svg { width:46px; height:46px; }
+
+    /* figura, dobogó, pajzs */
+    #main { flex:1; display:flex; flex-direction:column; align-items:center; position:relative; z-index:10; padding:0 12px 2vh; min-height:0; }
+    #stage { display:flex; flex-direction:column; align-items:center; }
+    #figure { width:min(86vw,385px); height:min(49vh,375px); flex-shrink:0; position:relative; z-index:5; background-size:500% 200%; background-repeat:no-repeat; transform:translateY(-9vh); filter:drop-shadow(0 10px 16px rgba(0,0,0,.45)); }
+    #figure.jump { animation:jump .55s cubic-bezier(.3,.8,.4,1) both; }
+    @keyframes jump { 0%,100%{transform:translateY(-9vh)} 30%{transform:translateY(-17vh) scale(.97)} 55%{transform:translateY(-9vh) scale(1.03)} 65%{transform:translateY(-8vh) scale(.97)} 80%{transform:translateY(-9vh) scale(1.01)} }
+    #podium-wrap { position:relative; width:min(106vw,440px); aspect-ratio:5/4; display:flex; align-items:flex-end; justify-content:center; z-index:4; margin-top:-35vh; }
+    #podium-img { position:absolute; inset:0; z-index:2; mix-blend-mode:multiply; filter:drop-shadow(0 12px 18px rgba(0,0,0,.5));
+      background:url('https://i.postimg.cc/XYtf1fBt/0c33cacd035d0cacb7001341a01c172c23e791a8eef8d34205715e2798e39b9f.png') center bottom/contain no-repeat; }
+    #level-num { position:relative; z-index:6; flex-shrink:0; width:clamp(108px,31vw,140px); aspect-ratio:140/162; filter:drop-shadow(0 6px 8px rgba(0,0,0,.75)); }
+    .bg-10 #level-num { filter:drop-shadow(0 0 16px #ffd84d); }
+    .chev { position:absolute; left:50%; margin-left:-16px; width:32px; height:26px; z-index:15; pointer-events:none; filter:drop-shadow(0 2px 4px rgba(0,0,0,.7)); animation:bob 1.6s ease-in-out infinite; }
+    #down { animation-name:bobd; }
+    @keyframes bob { 50%{transform:translateY(-8px);opacity:.55} }
+    @keyframes bobd { 50%{transform:translateY(8px);opacity:.55} }
+
+    /* üzenet, képességkártya, effektek */
+    #msg { position:absolute; left:50%; bottom:18.5%; width:max-content; max-width:82%; z-index:60; transform:translateX(-50%) scale(.92); opacity:0; pointer-events:none; transition:.25s;
+      background:linear-gradient(rgba(58,36,16,.96),rgba(26,16,6,.96)); border:1.5px solid #e8c547; border-radius:11px; padding:10px 16px; font:700 1rem/1.28 'Cinzel',serif; color:#ffe9a8; text-align:center; box-shadow:0 4px 14px rgba(0,0,0,.62); }
+    #msg.show { opacity:1; transform:translateX(-50%) scale(1); }
+    #card { position:absolute; inset:0; z-index:200; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,.6); padding:24px; }
+    #card.show { display:flex; }
+    #card div { max-width:340px; background:linear-gradient(#3a2410,#1a1006); border:2px solid #e8c547; border-radius:16px; padding:18px 20px; text-align:center; line-height:1.45; }
+    #card svg { width:84px; height:84px; }
+    #card h2 { font:900 1.4rem 'Cinzel',serif; color:#ffd84d; margin:6px 0 10px; }
+    #card li { text-align:left; margin:0 0 8px 16px; }
+    #fx { position:absolute; inset:0; pointer-events:none; overflow:hidden; z-index:100; }
+    .confetti, .toss, .dust { position:absolute; }
+    .confetti { border-radius:2px; }
+    .dust { border-radius:50%; background:radial-gradient(circle,rgba(255,255,255,.95),transparent 70%); }
+
+    /* dobókocka */
+    #die { position:absolute; left:16px; bottom:16px; width:56px; height:56px; z-index:50; perspective:600px; }
+    #cube { width:100%; height:100%; position:relative; transform-style:preserve-3d; transform:rotateX(-12deg) rotateY(14deg); }
+    .face { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:linear-gradient(145deg,#fff8e7,#d8c79c); border:2px solid #8a5a10; border-radius:10px; font-size:2.6rem; line-height:1; color:#3a2203; }
+    .face { background:#fff; border:1px solid #bbb; box-shadow:inset 0 0 8px rgba(0,0,0,.18); display:grid; grid-template:repeat(3,1fr)/repeat(3,1fr); padding:7px; place-items:center; }
+    .face i { width:10px; height:10px; border-radius:50%; background:#111; }
+    .face img { grid-area:1/1/4/4; width:100%; height:100%; object-fit:contain; -webkit-user-drag:none; pointer-events:none; }
+    .slot.draggable { touch-action:none; padding:6px; }
+    .slot.draggable * { pointer-events:none; }
+    .slot.draggable + .slot.draggable { animation-delay:-.25s; }
+    .slot.draggable .add { visibility:hidden; }
+    .shade { position:absolute; inset:0; z-index:90; pointer-events:none; opacity:0; transition:opacity .8s ease; }
+    #shadeL { background:linear-gradient(to left,transparent 50%, rgba(0,0,0,.05) 62%, rgba(0,0,0,.16) 74%, rgba(0,0,0,.34) 87%, rgba(0,0,0,.5) 100%); }
+    #shadeR { background:linear-gradient(to right,transparent 50%, rgba(0,0,0,.05) 62%, rgba(0,0,0,.16) 74%, rgba(0,0,0,.34) 87%, rgba(0,0,0,.5) 100%); }
+    #shadeB { background:rgba(0,0,0,.5); }
+    .name s { text-decoration-thickness:2px; text-decoration-color:#ff5a4a; }
+  </style>
+</head>
+<body>
+  <div id="app" class="bg-1">
+
+    <canvas id="scene"></canvas>
+    <canvas id="flame"></canvas>
+    <div id="race-zone"></div>
+    <svg class="chev" id="up" viewBox="0 0 52 44"><path d="M8 30L26 12L44 30" fill="none" stroke="#ffd84d" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="chev" id="down" viewBox="0 0 52 44"><path d="M8 14L26 32L44 14" fill="none" stroke="#ffd84d" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+
+    <div id="main">
+      <div id="stage">
+        <div id="figure"></div>
+        <div id="podium-wrap">
+          <div id="podium-img"></div>
+          <div id="level-num">1</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="class-zone"></div>
+    <div id="card"><div></div></div>
+
+    <div id="shadeL" class="shade"></div><div id="shadeR" class="shade"></div><div id="shadeB" class="shade"></div>
+    <div id="msg"></div>
+    <div id="trash"><svg viewBox="0 0 64 64"><path d="M18 22h28l-3 32H21zM26 22V16h12v6M14 22h36" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    <div id="die"><div id="cube">
+        <div class="face" style="transform:rotateY(0) translateZ(28px)"><img src="data:image/png;base64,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" alt="1"></div>
+        <div class="face" style="transform:rotateY(90deg) translateZ(28px)"><i></i><b></b><b></b><b></b><b></b><b></b><b></b><b></b><i></i></div>
+        <div class="face" style="transform:rotateY(180deg) translateZ(28px)"><i></i><b></b><b></b><b></b><i></i><b></b><b></b><b></b><i></i></div>
+        <div class="face" style="transform:rotateY(-90deg) translateZ(28px)"><i></i><b></b><i></i><b></b><b></b><b></b><i></i><b></b><i></i></div>
+        <div class="face" style="transform:rotateX(90deg) translateZ(28px)"><i></i><b></b><i></i><b></b><i></i><b></b><i></i><b></b><i></i></div>
+        <div class="face" style="transform:rotateX(-90deg) translateZ(28px)"><i></i><b></b><i></i><i></i><b></b><i></i><i></i><b></b><i></i></div>
+    </div></div>
+    
+
+    <div id="fx">
+      <canvas id="fw"></canvas>
+    </div>
+  </div>
+
+  <script>
+    const races = ["Ember", "Törpe", "Gnóm", "Félszerzet", "Elf", "Ork"];
+    const raceImages = {
+      "Ember":      "https://i.postimg.cc/Y9HJD1M9/1000006733-removebg.png",
+      "Törpe":      "https://i.postimg.cc/Vv7pNpMG/1000006734-removebg.png",
+      "Gnóm":       "https://i.postimg.cc/kMb8p6v4/1000006723-removebg-(1).png",
+      "Félszerzet": "https://i.postimg.cc/D0Yphskq/1000006736-removebg.png",
+      "Elf":        "https://i.postimg.cc/XvMhXwZt/1000006735-removebg.png",
+      "Ork":        "https://i.postimg.cc/JhcTnSCG/1000006737-removebg.png"
+    };
+    Object.values(raceImages).forEach(src => { const img = new Image(); img.src = src; });
+
+    const classes = ["Nincs", "Harcos", "Varázsló", "Tolvaj", "Pap"];
+    // Ikonok: 64x64-es rajzok arany medálban
+    const art = {
+      "Törpe": '<path d="M12 24h30c4 0 8-2 11-5 0 9-7 14-15 14v7l7 9H19l7-9v-7c-7 0-12-3-14-9z"/><path d="M19 52h26v4H19z"/>',
+      "Elf": '<path class="l" d="M22 10c22 10 22 34 0 44M22 10v44M14 32h38"/><path d="M56 32l-11-6v12zM10 25l9 7-9 7 3-7z"/>',
+      "Gnóm": '<path d="M32 7c12 0 19 9 19 22v27l-7-6-6 7-6-7-6 7-6-7-7 6V29C13 16 20 7 32 7z"/><path class="d" d="M24 26v5M40 26v5M26 41q6 5 12 0"/>',
+      "Félszerzet": '<path d="M24 14h16l-4 9c10 5 16 15 14 23-2 8-10 10-18 10s-16-2-18-10c-2-8 4-18 14-23z"/><path class="d" d="M23 24h18M32 33v15M37 35c-9-4-13 5-5 6s4 10-5 6"/>',
+      "Ork": '<path class="l" d="M17 55L47 12"/><path d="M36 9c-9-1-17 4-19 13 8-1 13 3 16 10l10-14zM47 16c9 5 11 15 6 24-3-7-9-9-16-8z"/>',
+      "Harcos": '<path d="M52 8l-3 14-22 22-7-7 22-26zM15 36l13 13-4 4-4-4-7 7-5-5 7-7-4-4z"/><path class="d" d="M48 13L25 40"/>',
+      "Varázsló": '<circle cx="32" cy="27" r="17"/><path d="M19 46h26l5 10H14z"/><path class="d" d="M22 24c2-6 7-9 12-9M36 28l2 4 4 2-4 2-2 4-2-4-4-2 4-2z"/>',
+      "Tolvaj": '<path d="M54 9L47 29 30 44l-9-9 16-16zM18 34l13 13-4 3-3-3-9 10-6-6 10-9-3-3z"/><path class="d" d="M49 15L27 39"/>',
+      "Pap": '<path d="M27 7h10l-2 15 15-2v10l-15-2 3 29H26l3-29-15 2V20l15 2z"/><path class="l" d="M12 45l6-4M52 45l-6-4M13 10l6 5M51 10l-6 5"/>'
+    };
+    const medal = k => `<svg viewBox="0 0 64 64"><defs><linearGradient id="au" x1="0" y1="0" x2="0" y2="64" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff3b8"/><stop offset=".5" stop-color="#e8b93a"/><stop offset="1" stop-color="#8a5a10"/></linearGradient></defs><circle cx="32" cy="32" r="30.5" fill="#24160a" stroke="url(#au)" stroke-width="3"/><circle cx="32" cy="32" r="26" fill="none" stroke="#e8b93a" stroke-opacity=".45" stroke-dasharray="1.5 3.5"/><g transform="translate(9.6 9.6) scale(.7)" fill="url(#au)">${art[k].replace(/class="l"/g,'fill="none" stroke="url(#au)" stroke-width="4" stroke-linecap="round"').replace(/class="d"/g,'fill="none" stroke="#3a2408" stroke-width="2.5" stroke-linecap="round"')}</g></svg>`;
+
+    const info = {
+      "Törpe": ["Bármennyi nagy tárgyat vihet.", "6 lap lehet a kezében."],
+      "Elf": ["+1 a meneküléshez.", "Szintet lép minden szörny után, amit segítőként győz le."],
+      "Gnóm": ["Egyedül harcolva egy kézben tartott szörnyet illúzióként bevethet: a szintje hozzáadódik.", "+1 minden nem egyszer használatos, G vagy N kezdőbetűs tárgyra (angol nevek).", "A szörnyek félszerzetnek nézik.", "A „Nose” nevű szörnyek nem üldözik."],
+      "Félszerzet": ["Körönként egy tárgyat dupla áron adhat el.", "Sikertelen menekülésnél egy lap eldobásával újrapróbálhatja."],
+      "Ork": ["Átok helyett veszíthet egy szintet (1. szinten nem).", "Ha egyedül több mint 10-zel győz, plusz egy szint."],
+      "Harcos": ["Akár 3 lap eldobása, laponként +1 a harcban.", "Döntetlennél ő nyer."],
+      "Varázsló": ["Menekülés előtt akár 3 lapot dobhat el, laponként +1.", "Az egész kezét (min. 3 lap) eldobva elbűvöl egy szörnyet: kincs jár, szint nem."],
+      "Tolvaj": ["Hátbaszúrás: egy lap eldobásával −2 egy harcoló játékosnak.", "Lopás: egy lap eldobása, 4+ dobással kis tárgyat szerez, különben szintet veszít."],
+      "Pap": ["Élőholt ellen akár 3 lap eldobása, laponként +3.", "Felhúzás helyett vehet a dobópakliból, majd eldob egy lapot a kezéből."]
+    };
+
+    const spritePos = {
+      1: "0% 0%",     2: "25% 0%",   3: "50% 0%",   4: "75% 0%",   5: "100% 0%",
+      6: "0% 100%",   7: "25% 100%", 8: "50% 100%", 9: "75% 100%", 10: "100% 100%"
+    };
+
+    const messagesUp = [
+      "Most már tényleg elárulhatod őket.", "A többiek kezdik idegesen nézni.", "Egy szinttel közelebb a hátbaszúráshoz.",
+      "A Plutónium Sárkány elkezdett rólad pletykálni.", "Gratulálok. Ez már majdnem imponáló.", "A fakanál már csak emlék. Most jön a vér.", "A kockák már félnek tőled.",
+      "Szintet léptél! Anyukád végre büszke lenne.",
+      "Ennyi erővel akár ki is takaríthatnád a szobádat.",
+      "A sárkány most frissíti a végrendeletét.",
+      "Új szint, ugyanaz a büdös zokni.",
+      "A barátaid száma eggyel csökkent.",
+      "Egy csirke a távolból elismerően bólint.",
+      "Hős lettél! Vagy legalábbis kevésbé szánalmas.",
+      "A többiek már átkokat keresgélnek a kezükben.",
+      "Ilyen erős még sosem voltál. Ez sem sok.",
+      "Vigyázz, a siker a fejedbe száll. A sisak már nem jön le.",
+      "Most már tényleg elárulhatod őket.",
+      "A többiek kezdik idegesen nézni.",
+      "Egy szinttel közelebb a hátbaszúráshoz.",
+      "A Plutónium Sárkány elkezdett rólad pletykálni.",
+      "Gratulálok. Ez már majdnem imponáló.",
+      "A fakanál már csak emlék. Most jön a vér.",
+      "A kockák már félnek tőled."
+    ];
+    const messagesDown = [
+      "Hoppá. Vissza a sárba.", "A többiek most nagyon örülnek.", "Ez fájt, ugye?", "A fakanál visszavár.", "Egy szinttel lejjebb. A szégyen.",
+      "Gratulálok, ezt tényleg el tudtad rontani.",
+      "Még a gnóm is kiröhögött. Pedig alig látszik ki a földből.",
+      "A fejlődés nem neked való.",
+      "Egy béka most előzött meg a ranglétrán.",
+      "Nyugi, legalább a papucsod megmaradt. Talán.",
+      "A szörnyek küldtek egy köszönőlapot.",
+      "Anyukádnak ezt inkább ne meséld el.",
+      "Visszaesés, de stílusosan. Vagy úgy sem.",
+      "A kockák személyesen utálnak.",
+      "Lefelé is út. Csak büdösebb.",
+      "Hoppá. Vissza a sárba.",
+      "A többiek most nagyon örülnek.",
+      "Ez fájt, ugye?",
+      "A fakanál visszavár.",
+      "Egy szinttel lejjebb. A szégyen."
+    ];
+
+    const STORAGE_KEY = "munchkin_szint_v3";
+    let state = { level: 1, r: [0], c: [0] };
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+      if (saved) {
+        if (typeof saved.level === "number") state.level = Math.max(1, Math.min(10, saved.level));
+        const ok = (a, n) => Array.isArray(a) && a.length >= 1 && a.length <= 2 && a.every(i => Number.isInteger(i) && i >= -1 && i < n) && a[0] >= 0;
+        if (ok(saved.r, races.length)) state.r = saved.r; else if (saved.raceIdx >= 0 && saved.raceIdx < races.length) state.r = [saved.raceIdx];
+        if (ok(saved.c, classes.length)) state.c = saved.c; else if (saved.classIdx >= 0 && saved.classIdx < classes.length) state.c = [saved.classIdx];
+      }
+    } catch (_) {}
+
+    // korábban mentett kettős kaszt javítása
+    if (state.c.length > 1) {
+      const a = state.c[0] > 0 ? state.c[0] : 1;
+      const b = state.c[1] > 0 && state.c[1] !== a ? state.c[1] : (a === 1 ? 2 : 1);
+      state.c = [a, b];
+    }
+
+    const app = document.getElementById("app");
+    const levelNum = document.getElementById("level-num");
+    const figure = document.getElementById("figure");
+    const msgEl = document.getElementById("msg");
+    const fx = document.getElementById("fx");
+    const fw = document.getElementById("fw");
+    const fwCtx = fw.getContext("2d");
+
+    function resizeCanvas() {
+      fw.width = window.innerWidth;
+      fw.height = window.innerHeight;
+    }
+    resizeCanvas();
+    window.addEventListener("resize", resizeCanvas);
+
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+    }
+
+    let delMode = null, drag = null;
+    const trash = document.getElementById("trash");
+
+    function setDelMode(kind) {
+      delMode = kind;
+      drag = null;
+      trash.classList.toggle("show", !!kind);
+      trash.classList.remove("hot");
+      update();
+    }
+
+    function zoneHtml(kind) {
+      const list = kind === "r" ? races : classes, arr = state[kind];
+      const slots = arr.map((i, k) => {
+        const n = i < 0 ? "★" : list[i];
+        const label = n === "Nincs" ? "<s>KASZT</s>" : n;
+        return `<div class="slot${delMode === kind ? " draggable" : ""}" data-slot="${k}"><button class="medal ${art[n] ? "" : "empty"}" data-info="${n}" aria-label="${n} képessége">${art[n] ? medal(n) : ""}</button><span class="wrap"><span class="name">${label}</span>${k === arr.length - 1 ? `<button class="add" data-toggle="${kind}">${arr.length > 1 ? "−" : "＋"}</button>` : ""}</span></div>`;
+      }).join("");
+      return slots;
+    }
+
+    // Háttér: kőfal, fáklyák és szintenként növő kincshalom
+    function drawScene() {
+      const cv = document.getElementById("scene"), g = cv.getContext("2d");
+      const w = cv.width = app.clientWidth, h = cv.height = app.clientHeight, L = state.level;
+      let seed = 7;
+      const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      g.fillStyle = "rgba(8,6,12,.55)"; g.fillRect(0, 0, w, h);
+      const stone = (x, y, sw, sh) => {
+        const j = () => rnd() * 6 - 3;
+        const pts = [[x+7,y+j()/2],[x+sw/2,y+j()],[x+sw-7,y+j()/2],[x+sw+j()/2,y+8],[x+sw+j()/2,y+sh-8],[x+sw-8,y+sh+j()/2],[x+sw/2,y+sh+j()],[x+8,y+sh+j()/2],[x+j()/2,y+sh-8],[x+j()/2,y+8]];
+        const path = () => { g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.closePath(); };
+        g.save(); path(); g.clip();
+        const gr = g.createLinearGradient(x, y, x + sw * 0.3, y + sh);
+        const a = 0.05 + rnd() * 0.12;
+        gr.addColorStop(0, `rgba(255,245,230,${a + 0.12})`); gr.addColorStop(0.35, `rgba(150,135,140,${a})`); gr.addColorStop(1, "rgba(0,0,0,.35)");
+        g.fillStyle = gr; g.fillRect(x - 4, y - 4, sw + 8, sh + 8);
+        for (let k = 0; k < sw * sh / 45; k++) {
+          g.fillStyle = rnd() < 0.5 ? "rgba(0,0,0,.2)" : "rgba(255,255,255,.11)";
+          g.fillRect(x + rnd() * sw, y + rnd() * sh, 1 + rnd() * 2, 1 + rnd() * 2);
+        }
+        if (rnd() < 0.3) {
+          let cx = x + rnd() * sw, cy = y;
+          g.strokeStyle = "rgba(0,0,0,.45)"; g.lineWidth = 1.2; g.beginPath(); g.moveTo(cx, cy);
+          for (let k = 0; k < 4; k++) { cx += rnd() * 18 - 9; cy += sh / 6; g.lineTo(cx, cy); }
+          g.stroke();
+        }
+        g.lineWidth = 3; g.strokeStyle = "rgba(0,0,0,.45)"; path(); g.stroke();
+        g.restore();
+      };
+      for (let y = 0; y < h; ) {
+        const sh = 46 + rnd() * 20;
+        for (let x = -rnd() * 80; x < w; ) { const sw = 60 + rnd() * 70; stone(x, y, sw, sh); x += sw + 5; }
+        y += sh + 5;
+      }
+      // perspektivikus kőpadló a középvonaltól lefelé
+      const hz = Math.round(h * 0.52), vy = hz - h * 0.2, cx = w / 2;
+      const X = (u, y) => cx + u * (y - vy) / (hz - vy);
+      g.clearRect(0, hz, w, h - hz);
+      g.fillStyle = "rgba(8,6,12,.55)"; g.fillRect(0, hz, w, h - hz);
+      for (let y = hz, row = 0; y < h; row++) {
+        const y2 = y + 13 + row * 9, tw = 58, off = row % 2 ? tw / 2 : 0;
+        for (let u = -Math.ceil(cx / tw + 1) * tw + off; u < cx + tw; u += tw) {
+          const q = [[X(u + 1, y + 1.5), y + 1.5], [X(u + tw - 1, y + 1.5), y + 1.5], [X(u + tw - 1, y2 - 1.5), y2 - 1.5], [X(u + 1, y2 - 1.5), y2 - 1.5]];
+          const path = () => { g.beginPath(); q.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.closePath(); };
+          const t = 0.08 + rnd() * 0.14;
+          g.save(); path(); g.fillStyle = `rgba(175,160,160,${t})`; g.fill(); g.clip();
+          for (let k = 0; k < 40 + row * 25; k++) {
+            g.fillStyle = rnd() < 0.55 ? "rgba(0,0,0,.25)" : "rgba(255,240,220,.13)";
+            g.fillRect(q[3][0] + rnd() * (q[2][0] - q[3][0]), y + rnd() * (y2 - y), 1 + rnd() * 2, 1 + rnd());
+          }
+          g.lineWidth = 2;
+          g.strokeStyle = "rgba(255,240,220,.3)"; g.beginPath(); g.moveTo(...q[3]); g.lineTo(...q[0]); g.lineTo(...q[1]); g.stroke();
+          g.strokeStyle = "rgba(0,0,0,.55)"; g.beginPath(); g.moveTo(...q[1]); g.lineTo(...q[2]); g.lineTo(...q[3]); g.stroke();
+          g.restore();
+        }
+        y = y2;
+      }
+      // a fal és a padló találkozása, a távolba sötétedik
+      const far = g.createLinearGradient(0, hz - 14, 0, hz + h * 0.14);
+      far.addColorStop(0, "rgba(0,0,0,0)"); far.addColorStop(0.15, "rgba(0,0,0,.75)"); far.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = far; g.fillRect(0, hz - 14, w, h * 0.14 + 14);
+      // nyilak pontosan a szám fölé és alá
+      const ar = app.getBoundingClientRect();
+      const nr = levelNum.getBoundingClientRect();
+      document.getElementById("up").style.top = (nr.top - ar.top - 30) + "px";
+      document.getElementById("down").style.top = (nr.bottom - ar.top + 4) + "px";
+      const vig = g.createRadialGradient(w / 2, h * 0.45, h * 0.15, w / 2, h * 0.45, h * 0.75);
+      vig.addColorStop(0, "rgba(0,0,0,0)"); vig.addColorStop(1, "rgba(0,0,0,.6)");
+      g.fillStyle = vig; g.fillRect(0, 0, w, h);
+      // fáklyatartók (a láng külön, mozgó rétegen)
+      for (const x of [28, w - 28]) {
+        const y = h * 0.27;
+        const wood = g.createLinearGradient(x - 6, 0, x + 6, 0);
+        wood.addColorStop(0, "#2a1708"); wood.addColorStop(0.5, "#8a5a2c"); wood.addColorStop(1, "#2a1708");
+        g.fillStyle = wood; g.beginPath(); g.moveTo(x - 7, y + 6); g.lineTo(x + 7, y + 6); g.lineTo(x + 3, y + 64); g.lineTo(x - 3, y + 64); g.fill();
+        g.fillStyle = "#1b1b20"; g.fillRect(x - 10, y + 2, 20, 9); g.fillRect(x - 7, y + 38, 14, 6);
+        g.fillStyle = "#777784"; g.fillRect(x - 10, y + 2, 20, 2); g.fillRect(x - 7, y + 38, 14, 1.5);
+      }
+      // érmék: a két szélen magasabb a halom
+      const count = L * L * 7 + 8;
+      for (let n = 0; n < count; n++) {
+        const x = rnd() * w, edge = Math.pow(Math.abs(x / w - 0.5) * 2, 2);
+        const top = h * (0.02 + L * 0.017) * (0.45 + edge);
+        const y = h - rnd() * top, r = 6 + rnd() * 5;
+        g.fillStyle = "#8a5a10"; g.beginPath(); g.ellipse(x, y + 2, r, r * 0.55, 0, 0, 7); g.fill();
+        g.fillStyle = ["#ffd84d", "#e8b93a", "#fff0a0"][n % 3]; g.beginPath(); g.ellipse(x, y, r, r * 0.55, 0, 0, 7); g.fill();
+        if (L >= 6 && n % 41 === 0) {
+          g.fillStyle = ["#e0334c", "#2fbf71", "#3d8bff"][n % 3];
+          g.beginPath(); g.moveTo(x, y - 10); g.lineTo(x + 8, y - 2); g.lineTo(x, y + 6); g.lineTo(x - 8, y - 2); g.fill();
+        }
+      }
+    }
+    window.addEventListener("resize", drawScene);
+    window.addEventListener("load", drawScene);
+    if (document.fonts) document.fonts.ready.then(drawScene);
+
+    const flame = document.getElementById("flame"), fc = flame.getContext("2d");
+    let sparks = [], smoke = [], lastFrame = 0;
+    const lit = [true, true];
+    function torchAt(e) {
+      if (delMode || e.target.closest("button, #card, #die, .slot")) return -1;
+      const r = app.getBoundingClientRect();
+      return [28, r.width - 28].findIndex(x => Math.hypot(e.clientX - r.left - x, e.clientY - r.top - r.height * 0.27) <= 70);
+    }
+    function sizzle(on) {
+      try {
+        const ctx = getAudioCtx(), t = ctx.currentTime, dur = on ? 0.6 : 1.4;
+        const src = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), g = ctx.createGain();
+        src.buffer = noiseBuffer;
+        hp.type = on ? "bandpass" : "highpass";
+        hp.frequency.setValueAtTime(on ? 400 : 3500, t);
+        hp.frequency.exponentialRampToValueAtTime(on ? 1800 : 2200, t + dur);
+        g.gain.setValueAtTime(0.0001, t);
+        // sercegés: sűrű, véletlen hangerő-ingadozás lecsengéssel
+        for (let k = 0.02; k < dur; k += 0.025) g.gain.linearRampToValueAtTime(0.16 * Math.pow(1 - k / dur, 1.5) * (0.3 + Math.random() * 0.7) + 0.0001, t + k);
+        src.connect(hp); hp.connect(g); g.connect(ctx.destination);
+        src.start(t); src.stop(t + dur);
+      } catch (_) {}
+    }
+    function toggleTorch(i) {
+      lit[i] = !lit[i];
+      if (!lit[i]) {
+        const x = i ? app.clientWidth - 28 : 28;
+        for (let k = 0; k < 14; k++) smoke.push({ x, y: app.clientHeight * 0.27 - Math.random() * 14, vx: Math.random() - 0.5, life: 1 + Math.random() * 0.6 });
+      }
+      document.getElementById("shadeL").style.opacity = !lit[0] && lit[1] ? 1 : 0;
+      document.getElementById("shadeR").style.opacity = !lit[1] && lit[0] ? 1 : 0;
+      document.getElementById("shadeB").style.opacity = !lit[0] && !lit[1] ? 1 : 0;
+      sizzle(lit[i]);
+    }
+    // koppintás vagy 1 másodperces nyomva tartás
+    let holdTimer = 0, held = false, holdX = 0, holdY = 0;
+    app.addEventListener("pointerdown", e => {
+      held = false;
+      const i = torchAt(e);
+      if (i < 0) return;
+      holdX = e.clientX; holdY = e.clientY;
+      holdTimer = setTimeout(() => { held = true; toggleTorch(i); }, 1000);
+    });
+    window.addEventListener("pointermove", e => { if (Math.hypot(e.clientX - holdX, e.clientY - holdY) > 20) clearTimeout(holdTimer); });
+    for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, () => clearTimeout(holdTimer));
+    app.addEventListener("contextmenu", e => e.preventDefault());
+    app.addEventListener("click", e => {
+      const i = torchAt(e);
+      if (held) { held = false; return; }
+      if (i >= 0) toggleTorch(i);
+    });
+
+    function burn(now) {
+      requestAnimationFrame(burn);
+      if (now - lastFrame < 33) return;
+      lastFrame = now;
+      const w = app.clientWidth, h = app.clientHeight, y = h * 0.27;
+      if (flame.width !== w || flame.height !== h) { flame.width = w; flame.height = h; }
+      fc.clearRect(0, 0, w, h);
+      fc.globalCompositeOperation = "lighter";
+      for (const [i, x] of [28, w - 28].entries()) {
+        if (!lit[i]) continue;
+        const flick = 0.85 + Math.random() * 0.15;
+        const glow = fc.createRadialGradient(x, y - 14, 4, x, y - 14, 120 * flick);
+        glow.addColorStop(0, "rgba(255,140,30,.35)"); glow.addColorStop(1, "rgba(255,90,0,0)");
+        fc.fillStyle = glow; fc.fillRect(x - 130, y - 140, 260, 260);
+        for (let i = 0; i < 4; i++) sparks.push({ x: x + Math.random() * 12 - 6, y, home: x, vx: Math.random() - 0.5, vy: -(1.2 + Math.random() * 2), life: 1, r: 7 + Math.random() * 6 });
+      }
+      sparks = sparks.filter(p => (p.life -= 0.06) > 0);
+      for (const p of sparks) {
+        p.x += p.vx + (p.home - p.x) * 0.07; p.y += p.vy;
+        const r = p.r * (0.3 + p.life * 0.9);
+        const gr = fc.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+        const green = Math.round(40 + p.life * p.life * 190);
+        gr.addColorStop(0, `rgba(255,${green},${p.life > 0.8 ? 120 : 10},${p.life * 0.75})`); gr.addColorStop(1, "rgba(255,40,0,0)");
+        fc.fillStyle = gr; fc.beginPath(); fc.arc(p.x, p.y, r, 0, 7); fc.fill();
+      }
+      fc.globalCompositeOperation = "source-over";
+      smoke = smoke.filter(p => (p.life -= 0.025) > 0);
+      for (const p of smoke) {
+        p.x += p.vx; p.y -= 1.2;
+        fc.fillStyle = `rgba(190,190,200,${Math.min(1, p.life) * 0.25})`;
+        fc.beginPath(); fc.arc(p.x, p.y, 5 + (1.6 - p.life) * 8, 0, 7); fc.fill();
+      }
+    }
+    requestAnimationFrame(burn);
+
+    function shield(n) {
+      const out = "M70 6C90 20 112 22 132 18C130 34 134 44 132 70C128 116 104 138 70 156C36 138 12 116 8 70C6 44 10 34 8 18C28 22 50 20 70 6Z";
+      const t = (dy, attr) => `<text x="70" y="${108 + dy}" text-anchor="middle" font-family="Cinzel, serif" font-weight="900" font-size="${n > 9 ? 68 : 90}" ${attr}>${n}</text>`;
+      const rivets = [[22,32],[118,32],[19,70],[121,70],[36,116],[104,116],[70,20],[70,143]].map(([x,y]) => `<circle cx="${x}" cy="${y}" r="3.6" fill="url(#sg)" stroke="#4a2c04"/>`).join("");
+      return `<svg viewBox="0 0 140 162"><defs>
+        <linearGradient id="sg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff6c4"/><stop offset=".35" stop-color="#e8b93a"/><stop offset=".6" stop-color="#8a5a10"/><stop offset=".8" stop-color="#f5d566"/><stop offset="1" stop-color="#7a4c0a"/></linearGradient>
+        <radialGradient id="sf" cx=".4" cy=".3" r=".85"><stop offset="0" stop-color="#b8323a"/><stop offset=".6" stop-color="#6d121c"/><stop offset="1" stop-color="#2c050a"/></radialGradient></defs>
+        <path d="${out}" fill="url(#sg)" stroke="#2e1a03" stroke-width="3"/>
+        <path d="${out}" transform="translate(9.8 11.4) scale(.86)" fill="url(#sf)" stroke="#3a2204" stroke-width="4"/>
+        <path d="${out}" transform="translate(15.4 17.8) scale(.78)" fill="none" stroke="#e8b93a" stroke-width="1.6" stroke-dasharray="7 3 2 3" opacity=".8"/>
+        ${rivets}
+        ${t(-3, 'fill="#1c0205"')}${t(3, 'fill="#ffd9a0" opacity=".55"')}${t(0, 'fill="url(#sg)" stroke="#2e1a03" stroke-width="2.5"')}
+      </svg>`;
+    }
+
+    function update() {
+      app.className = "bg-" + state.level;
+      levelNum.innerHTML = shield(state.level);
+      levelNum.setAttribute("aria-label", state.level + ". szint");
+      figure.style.backgroundImage = `url('${raceImages[races[state.r[0]]]}')`;
+      figure.style.backgroundPosition = spritePos[state.level];
+      for (const [kind, id] of [["r", "race-zone"], ["c", "class-zone"]]) {
+        const el = document.getElementById(id);
+        el.classList.toggle("two", state[kind].length > 1);
+        el.innerHTML = zoneHtml(kind);
+      }
+      drawScene();
+      saveState();
+    }
+
+    function showMsg(text) {
+      msgEl.textContent = text;
+      msgEl.classList.add("show");
+      clearTimeout(showMsg._t);
+      showMsg._t = setTimeout(() => msgEl.classList.remove("show"), 4500);
+    }
+
+    let particles = [];
+    let fwRunning = false;
+    let fwFrame = 0;
+    let fwStopTimer = null;
+
+    function spawnFireworkBurst(x, y, color, count, speedScale) {
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.2;
+        const speed = (Math.random() * 3 + 1.5) * (speedScale || 1);
+        particles.push({
+          x, y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life: 1.0,
+          decay: 0.008 + Math.random() * 0.006,
+          color,
+          size: 1.5 + Math.random() * 2.5,
+          gravity: 0.025
+        });
+      }
+    }
+
+    function fwLoop() {
+      if (!fwRunning) return;
+      fwCtx.clearRect(0, 0, fw.width, fw.height);
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.vy += p.gravity;
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life -= p.decay;
+        if (p.life <= 0) { particles.splice(i, 1); continue; }
+        fwCtx.globalAlpha = p.life;
+        fwCtx.fillStyle = p.color;
+        fwCtx.beginPath();
+        fwCtx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+        fwCtx.fill();
+      }
+      fwCtx.globalAlpha = 1;
+      fwFrame = requestAnimationFrame(fwLoop);
+    }
+
+    function startFireworks(durationMs) {
+      clearTimeout(fwStopTimer);
+      if (!fwRunning) { fwRunning = true; fwFrame = requestAnimationFrame(fwLoop); }
+      fwStopTimer = setTimeout(() => { fwRunning = false; cancelAnimationFrame(fwFrame); particles = []; fwCtx.clearRect(0,0,fw.width,fw.height); }, durationMs);
+    }
+
+    const fxColors = ["#ffd84d", "#ff6b6b", "#6bcBff", "#7bff8a", "#ff9df5", "#fff", "#ffb347"];
+    const tossIcons = [
+      "🍺", "🍗", "🪙", "👑", "🍀", "⭐", "🎉", "💎", "🧀", "🍖",
+      "🐉", "🪓", "🗡️", "🛡️", "🏹", "🪖",
+      "🧪", "📜", "🃏", "🪄", "🔮", 
+      "🧦", "🪑", "🦴", "🍕", "🍄", "🪣", "🧹", "🥄",
+      "🐔", "🐓", "🦆", "🐸", "🐙", "🐟", "🦨", "🐐", "🚽", "🧻", "🩴", "🪠", "🛁", "🧽",
+      "🦷", "🧠", "🥒", "🍌", "🪤", "🎺", "🩲", "🧄", "🦄", "⚰️"
+    ];
+
+    function spawnConfetti(count, slow) {
+      const w = window.innerWidth, h = window.innerHeight;
+      const durBase = slow ? 7500 : 4500;
+      for (let i = 0; i < count; i++) {
+        setTimeout(() => {
+          const el = document.createElement("div");
+          el.className = "confetti";
+          el.style.background = fxColors[Math.floor(Math.random()*fxColors.length)];
+          el.style.left = (Math.random() * w) + "px";
+          el.style.top = "-20px";
+          el.style.width = (6 + Math.random()*8) + "px";
+          el.style.height = (10 + Math.random()*10) + "px";
+          fx.appendChild(el);
+          const drift = (Math.random() - 0.5) * 160;
+          el.animate([
+            { transform: "translate(0,0) rotate(0deg)", opacity: 1 },
+            { transform: `translate(${drift}px, ${h + 60}px) rotate(540deg)`, opacity: 0.85 }
+          ], { duration: durBase + Math.random()*1500, easing: "linear" }).onfinish = () => el.remove();
+        }, Math.random() * 2500);
+      }
+    }
+
+    function spawnToss(count) {
+      const w = window.innerWidth, h = window.innerHeight;
+      [...new Set(tossIcons)].sort(() => Math.random() - 0.5).slice(0, count).forEach((icon, i) => {
+        setTimeout(() => {
+          const el = document.createElement("div");
+          el.className = "toss";
+          el.textContent = icon;
+          el.style.fontSize = (1.8 + Math.random()) + "rem";
+          el.style.left = el.style.top = "0px";
+          fx.appendChild(el);
+          const x = Math.random() * (w - 40), dx = (Math.random() - 0.5) * 140;
+          const peak = h * (0.08 + Math.random() * 0.4), rot = (Math.random() - 0.5) * 600;
+          el.animate([
+            { transform: `translate(${x}px, ${h + 30}px) rotate(0deg)`, easing: "cubic-bezier(.2,.6,.4,1)" },
+            { transform: `translate(${x + dx / 2}px, ${peak}px) rotate(${rot / 2}deg)`, easing: "cubic-bezier(.6,0,.8,.4)" },
+            { transform: `translate(${x + dx}px, ${h + 60}px) rotate(${rot}deg)` }
+          ], { duration: 2600 + Math.random() * 600, fill: "both" }).onfinish = () => el.remove();
+        }, i * 220);
+      });
+    }
+
+    function celebrateBig() {
+      const w = window.innerWidth, h = window.innerHeight;
+      startFireworks(11000);
+      for (let i = 0; i < 5; i++) {
+        setTimeout(() => spawnFireworkBurst(w*(0.2+Math.random()*0.6), h*(0.15+Math.random()*0.3), `hsl(${Math.random()*360},90%,65%)`, 46, 0.9), i*1000);
+      }
+      spawnConfetti(30, true);
+      spawnToss(36);
+    }
+
+    function celebrateSmall() {
+      const w = window.innerWidth, h = window.innerHeight;
+      startFireworks(2200);
+      spawnFireworkBurst(w*(0.3+Math.random()*0.4), h*0.28, `hsl(${Math.random()*360},90%,65%)`, 28, 1);
+      spawnConfetti(16, false);
+    }
+
+    function sadFx() {
+      const w = window.innerWidth, h = window.innerHeight;
+      for (let i = 0; i < 8; i++) {
+        const el = document.createElement("div");
+        el.className = "confetti";
+        el.style.background = "#888";
+        el.style.left = (w * 0.5) + "px";
+        el.style.top = (h * 0.45) + "px";
+        el.style.width = "10px";
+        el.style.height = "10px";
+        el.style.borderRadius = "50%";
+        fx.appendChild(el);
+        const dx = (Math.random() - 0.5) * 200;
+        const dy = 80 + Math.random() * 120;
+        el.animate([
+          { transform: "translate(0,0) scale(1.2)", opacity: 0.8 },
+          { transform: `translate(${dx}px, ${dy}px) scale(2)`, opacity: 0 }
+        ], { duration: 1400 + Math.random() * 500, easing: "ease-out" }).onfinish = () => el.remove();
+      }
+    }
+
+    let audioCtx = null;
+    let noiseBuffer = null;
+
+    function getAudioCtx() {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+      if (!noiseBuffer) {
+        const len = audioCtx.sampleRate * 2.5;
+        noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      }
+      return audioCtx;
+    }
+
+    function tone(freqs, type = "triangle") {
+      try {
+        const ctx = getAudioCtx();
+        freqs.forEach((f, i) => {
+          const o = ctx.createOscillator();
+          const g = ctx.createGain();
+          o.type = type;
+          o.frequency.value = f;
+          const t = ctx.currentTime + i * 0.07;
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.exponentialRampToValueAtTime(0.11, t + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+          o.connect(g); g.connect(ctx.destination);
+          o.start(t); o.stop(t + 0.2);
+        });
+      } catch (_) {}
+    }
+
+    function playCheer(intensity = "small") {
+      try {
+        const ctx = getAudioCtx();
+        const now = ctx.currentTime;
+        const isBig = intensity === "big";
+        const dur = isBig ? 2.2 : 0.95;
+
+        // Szűrt tömegmoraj / újjongás (bandpass + formant sweep)
+        const src = ctx.createBufferSource();
+        src.buffer = noiseBuffer;
+        const filter = ctx.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.Q.value = isBig ? 1.6 : 1.2;
+        filter.frequency.setValueAtTime(750, now);
+        filter.frequency.exponentialRampToValueAtTime(1650, now + dur * 0.35);
+        filter.frequency.exponentialRampToValueAtTime(980, now + dur);
+
+        const gain = ctx.createGain();
+        const peak = isBig ? 0.22 : 0.11;
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(peak, now + 0.12);
+        gain.gain.setValueAtTime(peak * 0.85, now + dur * 0.55);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        src.start(now);
+        src.stop(now + dur + 0.05);
+
+        // Rövid taps-impulzusok
+        const clapCount = isBig ? 16 : 6;
+        for (let i = 0; i < clapCount; i++) {
+          const t = now + i * (isBig ? 0.11 : 0.12) + Math.random() * 0.04;
+          const cSrc = ctx.createBufferSource();
+          cSrc.buffer = noiseBuffer;
+          const hp = ctx.createBiquadFilter();
+          hp.type = "highpass";
+          hp.frequency.value = 1800 + Math.random() * 900;
+          const cg = ctx.createGain();
+          cg.gain.setValueAtTime(0.0001, t);
+          cg.gain.linearRampToValueAtTime(isBig ? 0.07 : 0.035, t + 0.008);
+          cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
+          cSrc.connect(hp);
+          hp.connect(cg);
+          cg.connect(ctx.destination);
+          cSrc.start(t, Math.random() * 1.2, 0.07);
+        }
+
+        // Harmóniás fanfár-akkordok (nem nyers csipogás)
+        const chord = isBig
+          ? [523.25, 659.25, 783.99, 1046.5, 1318.5]
+          : [523.25, 659.25, 783.99];
+        chord.forEach((f, idx) => {
+          const osc = ctx.createOscillator();
+          const og = ctx.createGain();
+          osc.type = "triangle";
+          const start = now + (isBig ? idx * 0.12 : idx * 0.06);
+          osc.frequency.setValueAtTime(f, start);
+          og.gain.setValueAtTime(0.0001, start);
+          og.gain.linearRampToValueAtTime(isBig ? 0.065 : 0.04, start + 0.03);
+          og.gain.exponentialRampToValueAtTime(0.0001, start + (isBig ? 0.9 : 0.45));
+          osc.connect(og);
+          og.connect(ctx.destination);
+          osc.start(start);
+          osc.stop(start + (isBig ? 0.95 : 0.5));
+        });
+      } catch (_) {}
+    }
+
+    function playSadSlide() {
+      try {
+        const ctx = getAudioCtx();
+        const now = ctx.currentTime;
+        const notes = [349.23, 311.13, 277.18, 220.0];
+        notes.forEach((f, i) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = "triangle";
+          const t = now + i * 0.11;
+          osc.frequency.setValueAtTime(f, t);
+          osc.frequency.exponentialRampToValueAtTime(f * 0.88, t + 0.16);
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.linearRampToValueAtTime(0.08, t + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + 0.19);
+          osc.connect(g);
+          g.connect(ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.21);
+        });
+      } catch (_) {}
+    }
+
+    // Valódi felvételek (Wikimedia Commons, közkincs / CC0); ha nem tölt be, a régi gépi hang szól
+    const snd = (src, secs) => {
+      const a = new Audio(src.startsWith("http") ? src : "https://commons.wikimedia.org/wiki/Special:Redirect/file/" + src);
+      a.preload = "auto";
+      return { a, secs, vol: src.includes("264378") ? 0.5 : 1 };
+    };
+    const sounds = {
+      up: [snd("Applause_ii.ogg", 6), snd("Applause_i.ogg", 6)],
+      win: [snd("Sound_Effects_-_Applause_after_a_concert.ogg", 10)],
+      down: [snd("https://cdn.freesound.org/previews/264/264378_1654262-lq.mp3", 5), snd("Small_group_laughter.ogg", 6), snd("Cartoon_Laugh.ogg", 5), snd("Evil_laugh.ogg", 7)]
+    };
+    const queue = {}, last = {};
+    function nextSound(key) {
+      if (!queue[key] || !queue[key].length) {
+        queue[key] = [...sounds[key]].sort(() => Math.random() - 0.5);
+        if (queue[key].length > 1 && queue[key][0] === last[key]) queue[key].reverse();
+      }
+      return (last[key] = queue[key].shift());
+    }
+    function playSound(key, fallback) {
+      for (const x of Object.values(sounds).flat()) { clearInterval(x.t); x.a.pause(); }
+      const x = nextSound(key);
+      x.a.currentTime = 0;
+      x.a.volume = x.vol;
+      x.a.play().then(() => {
+        const start = Date.now(), total = x.secs * 1000, fade = total * 0.45;
+        x.t = setInterval(() => {
+          const left = total - (Date.now() - start);
+          if (left <= 0) { clearInterval(x.t); x.a.pause(); }
+          else x.a.volume = x.vol * Math.min(1, Math.pow(left / fade, 2));
+        }, 50);
+      }).catch(e => { if (e.name !== "AbortError") fallback(); });
+    }
+
+    function stepLevel(delta) {
+      const next = Math.max(1, Math.min(10, state.level + delta));
+      if (next === state.level) return;
+      state.level = next;
+      update();
+      if (delta > 0) {
+        if (state.level === 10) {
+          playSound("win", () => playCheer("big"));
+          showMsg("🏆 NYERTÉL! Most már nyugodtan röhöghetsz a többieken.");
+          celebrateBig();
+        } else {
+          playSound("up", () => playCheer("small"));
+          celebrateSmall();
+          if (Math.random() < 0.5) showMsg(messagesUp[Math.floor(Math.random()*messagesUp.length)]);
+        }
+      } else {
+        playSound("down", playSadSlide);
+        sadFx();
+        if (Math.random() < 0.5) showMsg(messagesDown[Math.floor(Math.random()*messagesDown.length)]);
+      }
+    }
+
+    function step(kind, slot, delta) {
+      const n = (kind === "r" ? races : classes).length, arr = state[kind];
+      // két kasztnál csak valódi kasztok jöhetnek
+      const min = kind === "c" ? (arr.length > 1 ? 1 : 0) : (slot ? -1 : 0), size = n - min;
+      let v = arr[slot];
+      do { v = ((v - min + delta + size) % size) + min; } while (arr.length > 1 && v === arr[1 - slot]);
+      arr[slot] = v;
+      tone(kind === "r" ? [600, 820] : [500, 680], "sine");
+      update();
+    }
+
+    const card = document.getElementById("card");
+    app.addEventListener("click", e => {
+      if (e.target.closest("#card")) { card.classList.remove("show"); return; }
+      const t = e.target.closest("[data-toggle]"), m = e.target.closest("[data-info]");
+      if (t) {
+        const kind = t.dataset.toggle;
+        if (state[kind].length > 1) setDelMode(delMode === kind ? null : kind);
+        else {
+          if (kind === "r") state.r.push(-1);
+          else { const first = state.c[0] || 1; state.c = [first, first === 1 ? 2 : 1]; }
+          setDelMode(null);
+        }
+      } else if (delMode) {
+        if (!e.target.closest(".slot")) setDelMode(null);
+      } else if (m && info[m.dataset.info]) {
+        const k = m.dataset.info;
+        card.firstElementChild.innerHTML = `${medal(k)}<h2>${k}</h2><ul>${info[k].map(x => `<li>${x}</li>`).join("")}</ul>`;
+        card.classList.add("show");
+      }
+    });
+
+    // dobókocka: a dobott oldal fordul felénk
+    const die = document.getElementById("die"), cube = document.getElementById("cube");
+    const sides = [[0, 0], [0, -90], [0, -180], [0, 90], [-90, 0], [90, 0]];
+    const words = ["egy", "kettő", "három", "négy", "öt", "hat"];
+    let dieDown = false, rolling = false;
+    function clack(delay, strength) {
+      try {
+        const ctx = getAudioCtx(), t = ctx.currentTime + delay;
+        for (const [freq, vol, len] of [[2100 + Math.random() * 900, 0.5, 0.035], [650 + Math.random() * 200, 0.7, 0.06]]) {
+          const src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+          src.buffer = noiseBuffer;
+          bp.type = "bandpass"; bp.frequency.value = freq; bp.Q.value = 6;
+          g.gain.setValueAtTime(vol * strength, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + len);
+          src.connect(bp); bp.connect(g); g.connect(ctx.destination);
+          src.start(t, Math.random(), len);
+        }
+      } catch (_) {}
+    }
+    function say(text) {
+      try {
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = "hu-HU";
+        const voice = speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith("hu"));
+        if (voice) u.voice = voice;
+        speechSynthesis.cancel();
+        speechSynthesis.speak(u);
+      } catch (_) {}
+    }
+    function roll() {
+      if (rolling) return;
+      rolling = true;
+      const n = Math.floor(Math.random() * 6), [x, y] = sides[n];
+      const duration = 3200, hits = 20;
+      const end = `rotateX(-12deg) rotateY(14deg) rotateX(${x}deg) rotateY(${y}deg)`;
+      cube.animate([
+        { transform: `rotateX(-12deg) rotateY(14deg) rotateX(${x - 1440}deg) rotateY(${y - 1800}deg)` },
+        { transform: end }
+      ], { duration, easing: "cubic-bezier(.33,1,.68,1)" }).onfinish = () => {
+        rolling = false;
+        say(words[n]);
+      };
+      cube.style.transform = end;
+      // a koppanások a lassulással együtt ritkulnak
+      for (let k = 0; k < hits; k++) clack(duration / 1000 * (1 - Math.cbrt(1 - k / hits)), 1 - 0.5 * k / hits);
+    }
+    die.addEventListener("pointerdown", () => dieDown = true);
+    window.addEventListener("pointerup", () => { if (dieDown) roll(); dieDown = false; });
+
+    // ébren tartott kijelző
+    let lock = null;
+    async function keepAwake() {
+      try {
+        if (navigator.wakeLock && document.visibilityState === "visible" && (!lock || lock.released)) lock = await navigator.wakeLock.request("screen");
+      } catch (_) {}
+    }
+    document.addEventListener("visibilitychange", keepAwake);
+    app.addEventListener("pointerup", keepAwake);
+    keepAwake();
+
+    let sx = 0, sy = 0, tracking = false;
+    const skip = e => e.target.closest("button, #card, #die");
+    const overTrash = () => {
+      const a = drag.el.querySelector(".name").getBoundingClientRect(), b = trash.getBoundingClientRect();
+      return Math.hypot(a.left + a.width / 2 - b.left - b.width / 2, a.top + a.height / 2 - b.top - b.height / 2) < 70;
+    };
+    function endDrag(x, y) {
+      const dx = x - sx, dy = y - sy, ax = Math.abs(dx), ay = Math.abs(dy);
+      if (ax > 32 && ax > ay) {
+        const kind = sy < window.innerHeight / 2 ? "r" : "c";
+        const slot = state[kind].length > 1 && sx > window.innerWidth / 2 ? 1 : 0;
+        step(kind, slot, dx < 0 ? 1 : -1);
+      } else if (ay > 32 && ay > ax) stepLevel(dy < 0 ? 1 : -1);
+    }
+    app.addEventListener("pointerdown", e => {
+      if (skip(e)) return;
+      if (delMode) {
+        const el = e.target.closest(".slot.draggable");
+        if (el) {
+          e.preventDefault();
+          drag = { el, x: e.clientX, y: e.clientY };
+          el.classList.add("lifted");
+          el.style.transform = "translateY(-10px) scale(1.2)";
+          try { el.setPointerCapture(e.pointerId); } catch (_) {}
+        }
+        return;
+      }
+      sx = e.clientX; sy = e.clientY; tracking = true;
+    });
+    window.addEventListener("pointermove", e => {
+      if (!drag) return;
+      drag.el.style.transform = `translate(${e.clientX - drag.x}px, ${e.clientY - drag.y}px) scale(1.15)`;
+      trash.classList.toggle("hot", overTrash());
+    });
+    function release(e) {
+      if (drag) {
+        if (e.type === "pointerup" && overTrash()) {
+          const arr = state[delMode];
+          arr.splice(+drag.el.dataset.slot, 1);
+          if (arr[0] < 0) arr[0] = 0;
+          tone([300, 200], "sawtooth");
+          setDelMode(null);
+        } else {
+          drag.el.style.transform = "";
+          drag.el.classList.remove("lifted");
+          trash.classList.remove("hot");
+          drag = null;
+        }
+      } else if (tracking && e.type === "pointerup") endDrag(e.clientX, e.clientY);
+      tracking = false;
+    }
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+
+    update();
+  update();
+  </script>
+</body>
+</html>
